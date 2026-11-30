@@ -43,7 +43,6 @@ def is_reversible(text: str, k: int) -> bool:
     return caesar_decrypt(caesar_encrypt(text, k), k) == text
 
 
-#Демонстрационный сценарий
 def main() -> None:
     samples = [
         ("Hello, World! 123", 3),

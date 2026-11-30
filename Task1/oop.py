@@ -24,7 +24,7 @@ class CaesarCipher:
         for alphabet in self._alphabets:
             if alphabet.contains(ch):
                 return alphabet.shift(ch, k)
-        return ch  # символ вне алфавитов — оставляем как есть
+        return ch 
 
     def encrypt(self, text: str, k: int) -> str:
         return "".join(self._shift_char(ch, k) for ch in text)
@@ -36,7 +36,6 @@ class CaesarCipher:
         return self.decrypt(self.encrypt(text, k), k) == text
 
 
-#Демонстрационный сценарий
 def main() -> None:
     cipher = CaesarCipher([
         Alphabet("abcdefghijklmnopqrstuvwxyz"),
