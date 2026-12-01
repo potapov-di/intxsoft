@@ -74,7 +74,7 @@ def test_size_of_empty_cache_is_zero(cache):
     assert size(cache, now=0) == 0
 
 
-def test_size_counts_only_live_entries(cache):
+def test_size_counts_only_live_entries(cache): 
     set_item(cache, "a", "1", now=0, ttl=10)
     set_item(cache, "b", "2", now=0, ttl=100)
     assert size(cache, now=50) == 1
