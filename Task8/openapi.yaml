@@ -1,0 +1,549 @@
+openapi: 3.0.3
+info:
+  title: API конструктора простых лендингов
+  version: 1.0.0
+  description: |
+    API для создания лендингов из блоков, их публикации и получения публичной страницы.
+
+    Страница создаётся как **черновик** (`draft`), собирается из блоков (`hero`, `text`, `image`, `cta`),
+    затем **публикуется**: после этого она доступна всем по адресу `/p/{slug}`.
+
+    Управление страницами (`/api/v1/pages...`) требует авторизации (Bearer-токен), автор видит только свои страницы.
+    Публичная выдача (`/p/{slug}`) авторизации не требует.
+servers:
+  - url: http://localhost:8080
+    description: Локальный запуск
+tags:
+  - name: Pages
+    description: Управление страницами (нужен токен автора)
+  - name: Public
+    description: Публичная выдача опубликованных страниц (без авторизации)
+paths:
+  /api/v1/pages:
+    get:
+      tags: [Pages]
+      operationId: listPages
+      summary: Список страниц автора
+      description: Возвращает страницы текущего автора с пагинацией. Можно отфильтровать по статусу.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Страницы автора
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Pages]
+      operationId: createPage
+      summary: Создать страницу (черновик)
+      description: Создаёт страницу со статусом `draft`. Адрес (`slug`) должен быть уникальным.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PageCreate'
+            example:
+              slug: spring-sale
+              title: Весенняя распродажа
+              blocks:
+                - type: hero
+                  title: Весна пришла
+                  subtitle: Скидки до 30%
+                - type: cta
+                  label: Перейти в каталог
+                  href: https://shop.example.com/catalog
+      responses:
+        '201':
+          description: Страница создана
+          headers:
+            Location:
+              description: Адрес созданной страницы в API
+              schema:
+                type: string
+                example: /api/v1/pages/42
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/SlugConflict'
+  /api/v1/pages/{pageId}:
+    parameters:
+      - $ref: '#/components/parameters/PageId'
+    get:
+      tags: [Pages]
+      operationId: getPage
+      summary: Получить страницу автора по id
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Страница со всеми блоками
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Pages]
+      operationId: updatePage
+      summary: Изменить страницу
+      description: |
+        Полностью заменяет название и список блоков. Поле `slug` можно передать, чтобы сменить адрес,
+        но только пока страница в статусе `draft`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PageUpdate'
+      responses:
+        '200':
+          description: Страница обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/SlugConflict'
+    delete:
+      tags: [Pages]
+      operationId: deletePage
+      summary: Удалить страницу
+      description: Удаляет страницу. Если она была опубликована, публичный адрес перестаёт работать.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Страница удалена
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/pages/{pageId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/PageId'
+    post:
+      tags: [Pages]
+      operationId: publishPage
+      summary: Опубликовать страницу
+      description: |
+        Переводит страницу в статус `published` и возвращает публичный URL.
+        Повторный вызов для уже опубликованной страницы безопасен и возвращает тот же URL.
+        Страницу без блоков опубликовать нельзя.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Страница опубликована
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Страницу нельзя опубликовать (нет ни одного блока)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: page_empty
+                message: Нельзя опубликовать страницу без блоков
+  /api/v1/pages/{pageId}/unpublish:
+    parameters:
+      - $ref: '#/components/parameters/PageId'
+    post:
+      tags: [Pages]
+      operationId: unpublishPage
+      summary: Снять страницу с публикации
+      description: Возвращает страницу в статус `draft`. Публичный адрес перестаёт открываться (404).
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Страница снова черновик
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /p/{slug}:
+    get:
+      tags: [Public]
+      operationId: getPublicPage
+      summary: Получить опубликованную страницу
+      description: |
+        Публичная выдача по адресу страницы, авторизация не нужна. Формат ответа выбирается заголовком `Accept`:
+        `text/html` (готовая страница) или `application/json` (название и блоки).
+        Черновики и несуществующие страницы возвращают 404.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: Адрес страницы
+          schema:
+            $ref: '#/components/schemas/Slug'
+      responses:
+        '200':
+          description: Опубликованная страница
+          content:
+            text/html:
+              schema:
+                type: string
+              example: '<!DOCTYPE html><html lang="ru"><head><title>Весенняя распродажа</title></head><body>...</body></html>'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicPage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Токен автора, выданный при входе в систему
+  parameters:
+    PageId:
+      name: pageId
+      in: path
+      required: true
+      description: Идентификатор страницы
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        example: 42
+    StatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Показать только страницы с этим статусом
+      schema:
+        $ref: '#/components/schemas/PageStatus'
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Сколько страниц вернуть
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Offset:
+      name: offset
+      in: query
+      required: false
+      description: Сколько страниц пропустить
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+  responses:
+    Unauthorized:
+      description: Токен не передан или недействителен
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: unauthorized
+            message: Требуется авторизация
+    NotFound:
+      description: Страница не найдена (или принадлежит другому автору, или не опубликована)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: not_found
+            message: Страница не найдена
+    ValidationError:
+      description: Некорректные данные запроса
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: validation_error
+            message: Данные не прошли проверку
+            details:
+              - field: slug
+                issue: допустимы строчные латинские буквы, цифры и дефис
+    SlugConflict:
+      description: Адрес уже занят или изменение адреса недоступно для опубликованной страницы
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: slug_conflict
+            message: Страница с адресом spring-sale уже существует
+  schemas:
+    Slug:
+      type: string
+      description: Адрес страницы, часть публичного URL
+      minLength: 1
+      maxLength: 64
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      example: spring-sale
+    PageStatus:
+      type: string
+      description: |
+        `draft` — черновик, виден только автору; `published` — опубликована, доступна по `/p/{slug}`.
+      enum: [draft, published]
+    HeroBlock:
+      type: object
+      description: Заглавный блок страницы
+      required: [type, title]
+      properties:
+        type:
+          type: string
+          enum: [hero]
+        title:
+          type: string
+          maxLength: 120
+          example: Весна пришла
+        subtitle:
+          type: string
+          maxLength: 200
+          example: Скидки до 30%
+    TextBlock:
+      type: object
+      description: Абзац текста
+      required: [type, text]
+      properties:
+        type:
+          type: string
+          enum: [text]
+        text:
+          type: string
+          maxLength: 2000
+          example: Успейте купить любимые товары по сниженным ценам.
+    ImageBlock:
+      type: object
+      description: Изображение по внешней ссылке (только HTTPS)
+      required: [type, src]
+      properties:
+        type:
+          type: string
+          enum: [image]
+        src:
+          type: string
+          format: uri
+          pattern: '^https://.+'
+          example: https://cdn.example.com/banner.jpg
+        alt:
+          type: string
+          maxLength: 200
+          example: Баннер распродажи
+    CtaBlock:
+      type: object
+      description: Кнопка-призыв к действию
+      required: [type, label, href]
+      properties:
+        type:
+          type: string
+          enum: [cta]
+        label:
+          type: string
+          maxLength: 40
+          example: Перейти в каталог
+        href:
+          type: string
+          description: Ссылка по HTTPS или якорь внутри страницы (`#...`)
+          pattern: '^(https://|#).+'
+          example: https://shop.example.com/catalog
+    Block:
+      description: Блок страницы; тип определяется полем `type`
+      oneOf:
+        - $ref: '#/components/schemas/HeroBlock'
+        - $ref: '#/components/schemas/TextBlock'
+        - $ref: '#/components/schemas/ImageBlock'
+        - $ref: '#/components/schemas/CtaBlock'
+      discriminator:
+        propertyName: type
+        mapping:
+          hero: '#/components/schemas/HeroBlock'
+          text: '#/components/schemas/TextBlock'
+          image: '#/components/schemas/ImageBlock'
+          cta: '#/components/schemas/CtaBlock'
+    Blocks:
+      type: array
+      description: Блоки страницы в порядке отображения (не более 30)
+      maxItems: 30
+      items:
+        $ref: '#/components/schemas/Block'
+    PageCreate:
+      type: object
+      required: [slug, title]
+      properties:
+        slug:
+          $ref: '#/components/schemas/Slug'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: Весенняя распродажа
+        blocks:
+          $ref: '#/components/schemas/Blocks'
+    PageUpdate:
+      type: object
+      required: [title, blocks]
+      properties:
+        slug:
+          $ref: '#/components/schemas/Slug'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        blocks:
+          $ref: '#/components/schemas/Blocks'
+    Page:
+      type: object
+      required: [id, slug, title, status, blocks, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+          readOnly: true
+          example: 42
+        slug:
+          $ref: '#/components/schemas/Slug'
+        title:
+          type: string
+          example: Весенняя распродажа
+        status:
+          $ref: '#/components/schemas/PageStatus'
+        blocks:
+          $ref: '#/components/schemas/Blocks'
+        public_url:
+          type: string
+          format: uri
+          nullable: true
+          description: Публичный адрес; заполнен только у опубликованной страницы
+          example: http://localhost:8080/p/spring-sale
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+    PageSummary:
+      type: object
+      required: [id, slug, title, status, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          $ref: '#/components/schemas/Slug'
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/PageStatus'
+        updated_at:
+          type: string
+          format: date-time
+    PageList:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PageSummary'
+        total:
+          type: integer
+          description: Сколько всего страниц подходит под фильтр
+          example: 3
+        limit:
+          type: integer
+          example: 20
+        offset:
+          type: integer
+          example: 0
+    PublishResult:
+      type: object
+      required: [page, public_url]
+      properties:
+        page:
+          $ref: '#/components/schemas/Page'
+        public_url:
+          type: string
+          format: uri
+          example: http://localhost:8080/p/spring-sale
+    PublicPage:
+      type: object
+      required: [slug, title, blocks, published_at]
+      properties:
+        slug:
+          $ref: '#/components/schemas/Slug'
+        title:
+          type: string
+        blocks:
+          $ref: '#/components/schemas/Blocks'
+        published_at:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Машинно-читаемый код ошибки
+          example: validation_error
+        message:
+          type: string
+          description: Описание для человека
+        details:
+          type: array
+          description: Ошибки по отдельным полям (для validation_error)
+          items:
+            type: object
+            required: [field, issue]
+            properties:
+              field:
+                type: string
+              issue:
+                type: string
