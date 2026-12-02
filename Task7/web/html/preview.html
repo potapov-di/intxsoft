@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Предпросмотр</title>
+  <style>
+    body { font-family: sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; line-height: 1.5; }
+    .hero { background: #eef3ff; padding: 32px; border-radius: 8px; margin-bottom: 16px; }
+    .hero h1 { margin: 0 0 8px; }
+    .cta { display: inline-block; padding: 10px 18px; background: #0b5fff; color: #fff; text-decoration: none; border-radius: 6px; }
+    img { max-width: 100%; }
+  </style>
+</head>
+<body>
+  <p><a href="/">← К списку страниц</a></p>
+  <div id="root">Загрузка…</div>
+  <script>
+    const slug = new URLSearchParams(location.search).get('slug');
+    const root = document.getElementById('root');
+
+    function el(tag, text, cls) {
+      const e = document.createElement(tag);
+      if (text) e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    }
+    function safeHref(h) { return /^(https?:\/\/|#|\/)/.test(h || '') ? h : '#'; }
+
+    function renderBlock(b) {
+      if (b.type === 'hero') {
+        const d = el('div', '', 'hero');
+        d.appendChild(el('h1', b.title));
+        if (b.subtitle) d.appendChild(el('p', b.subtitle));
+        return d;
+      }
+      if (b.type === 'text') return el('p', b.text);
+      if (b.type === 'image') { const i = el('img'); i.src = safeHref(b.src); i.alt = b.alt || ''; return i; }
+      if (b.type === 'cta') { const a = el('a', b.label || 'Подробнее', 'cta'); a.href = safeHref(b.href); return a; }
+      return el('div');
+    }
+
+    if (!slug) {
+      root.textContent = 'Укажите страницу: /preview.html?slug=promo';
+    } else {
+      fetch('/api/pages/' + encodeURIComponent(slug))
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(page => {
+          document.title = page.title;
+          root.textContent = '';
+          root.appendChild(el('h2', page.title));
+          page.blocks.forEach(b => root.appendChild(renderBlock(b)));
+        })
+        .catch(() => { root.textContent = 'Страница не найдена или API недоступно'; });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Конструктор лендингов</title>
+  <style>
+    body { font-family: sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; line-height: 1.5; }
+    li { margin: 6px 0; }
+  </style>
+</head>
+<body>
+  <h1>Конструктор коротких лендингов</h1>
+  <p>Это статическая заглушка, которую отдаёт nginx. Список страниц берётся из API (<code>/api/pages</code>).</p>
+  <h2>Страницы</h2>
+  <ul id="pages"><li>Загрузка…</li></ul>
+  <script>
+    fetch('/api/pages')
+      .then(r => r.json())
+      .then(pages => {
+        const ul = document.getElementById('pages');
+        ul.textContent = '';
+        if (!pages.length) { ul.textContent = 'Страниц пока нет'; return; }
+        pages.forEach(p => {
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.href = '/preview.html?slug=' + encodeURIComponent(p.slug);
+          a.textContent = p.title + ' (' + p.slug + ')';
+          li.appendChild(a);
+          ul.appendChild(li);
+        });
+      })
+      .catch(() => { document.getElementById('pages').textContent = 'API недоступно'; });
+  </script>
+</body>
+</html>
